@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CuraLink — interactive prototype</title>
+<style>
+  :root{
+    --teal:#0E7C7B; --teal-dark:#0B5E5D; --light-teal:#EAF4F3;
+    --coral:#FF6B5B; --green:#2FAE60; --red:#E0524D; --amber:#F5A623;
+    --text:#1F2937; --text-2:#6B7280; --bg:#F7F9FA; --surface:#FFFFFF; --border:#E5E7EB;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:#EEF0EE; color:var(--text); min-height:100vh;
+    display:flex; flex-direction:column; align-items:center; gap:18px;
+    padding:32px 16px 56px;
+  }
+  .stage-label{ text-align:center; }
+  .stage-label h1{ font-size:18px; font-weight:600; letter-spacing:.2px; }
+  .stage-label p{ font-size:13px; color:var(--text-2); margin-top:4px; max-width:380px; }
+  .restart-btn{
+    margin-top:8px; font-size:13px; font-weight:600; color:var(--teal-dark);
+    background:var(--light-teal); border:none; border-radius:20px; padding:7px 16px; cursor:pointer;
+  }
+  .restart-btn:hover{ background:#dcefed; }
+
+  .phone{
+    width:390px; height:780px; background:#111; border-radius:42px; padding:10px;
+    box-shadow:0 20px 50px rgba(0,0,0,.25); position:relative;
+  }
+  .phone-screen{
+    width:100%; height:100%; background:var(--surface); border-radius:32px;
+    overflow:hidden; display:flex; flex-direction:column; position:relative;
+  }
+  .status-bar{
+    height:38px; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:0 24px; font-size:13px; font-weight:600;
+  }
+  .home-indicator{
+    position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+    width:120px; height:4px; border-radius:3px; background:rgba(0,0,0,.18); z-index:5;
+  }
+
+  .screen{ display:none; flex:1; min-height:0; flex-direction:column; }
+  .screen.active{ display:flex; }
+  @media (prefers-reduced-motion: no-preference){
+    .screen.active{ animation:fadeIn .22s ease; }
+  }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+
+  .scroll{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  .scroll::-webkit-scrollbar{ width:0; }
+
+  .topbar{
+    display:flex; align-items:center; gap:12px; padding:6px 20px 14px; flex:0 0 auto;
+  }
+  .topbar h2{ font-size:17px; font-weight:600; }
+  .icon-btn{
+    width:34px; height:34px; border-radius:50%; border:none; background:var(--light-teal);
+    color:var(--teal-dark); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:0 0 auto;
+  }
+  .icon-btn:hover{ background:#dcefed; }
+  .icon-btn.ghost{ background:transparent; color:var(--text); }
+  svg.ic{ width:18px; height:18px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* ---------- Splash & login ---------- */
+  .splash-top{
+    flex:0 0 46%; background:var(--teal); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; color:#fff; gap:8px;
+  }
+  .splash-top .logo{ font-size:30px; font-weight:700; letter-spacing:.3px; }
+  .splash-top .tagline{ font-size:13px; opacity:.85; }
+  .splash-card{
+    flex:1; background:var(--surface); border-radius:28px 28px 0 0; margin-top:-22px;
+    padding:28px 26px; display:flex; flex-direction:column; gap:14px;
+  }
+  .field label{ font-size:12px; color:var(--text-2); display:block; margin-bottom:6px; }
+  .field input, .field textarea{
+    width:100%; border:1px solid var(--border); border-radius:10px; padding:11px 13px;
+    font-size:14px; font-family:inherit; color:var(--text); background:#fff;
+  }
+  .field input:focus, .field textarea:focus{ outline:2px solid var(--teal); outline-offset:1px; }
+  .btn-primary{
+    background:var(--teal); color:#fff; border:none; border-radius:12px; padding:13px 16px;
+    font-size:15px; font-weight:600; cursor:pointer; font-family:inherit;
+  }
+  .btn-primary:hover{ background:var(--teal-dark); }
+  .btn-coral{
+    background:var(--coral); color:#fff; border:none; border-radius:12px; padding:13px 16px;
+    font-size:15px; font-weight:600; cursor:pointer; font-family:inherit;
+  }
+  .btn-coral:hover{ background:#e85a4b; }
+  .btn-secondary{
+    background:#fff; color:var(--teal-dark); border:1.5px solid var(--teal); border-radius:12px;
+    padding:12px 16px; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit;
+  }
+  .link-row{ text-align:center; font-size:13px; color:var(--text-2); }
+  .link-row b{ color:var(--teal-dark); cursor:pointer; }
+  .divider-row{ display:flex; align-items:center; gap:10px; font-size:12px; color:var(--text-2); margin:4px 0; }
+  .divider-row::before, .divider-row::after{ content:""; flex:1; height:1px; background:var(--border); }
+  .social-row{ display:flex; gap:12px; justify-content:center; }
+  .social-circle{
+    width:42px; height:42px; border-radius:50%; border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; color:var(--text-2);
+  }
+
+  /* ---------- Home dashboard ---------- */
+  .greeting{ padding:4px 20px 10px; }
+  .greeting .hi{ font-size:19px; font-weight:600; }
+  .greeting .sub{ font-size:13px; color:var(--text-2); margin-top:2px; }
+  .search-bar{
+    margin:0 20px 14px; background:var(--bg); border:1px solid var(--border); border-radius:14px;
+    padding:11px 14px; display:flex; align-items:center; gap:10px; color:var(--text-2); font-size:14px; cursor:pointer;
+  }
+  .section{ padding:0 20px 16px; }
+  .section h3{ font-size:14px; font-weight:600; margin-bottom:10px; }
+  .appt-card{
+    background:var(--light-teal); border-radius:16px; padding:16px; display:flex; flex-direction:column; gap:10px;
+  }
+  .appt-row{ display:flex; align-items:center; gap:12px; }
+  .avatar{
+    width:44px; height:44px; border-radius:50%; background:var(--teal); color:#fff; font-weight:600;
+    font-size:14px; display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .appt-info b{ font-size:14px; display:block; }
+  .appt-info span{ font-size:12px; color:var(--text-2); }
+  .appt-actions{ display:flex; gap:10px; }
+  .appt-actions button{ flex:1; padding:9px; font-size:13px; border-radius:10px; }
+  .specialty-row{ display:flex; gap:14px; overflow-x:auto; padding-bottom:4px; }
+  .specialty-chip{ display:flex; flex-direction:column; align-items:center; gap:6px; flex:0 0 auto; width:60px; }
+  .specialty-circle{
+    width:48px; height:48px; border-radius:14px; background:var(--bg); border:1px solid var(--border);
+    display:flex; align-items:center; justify-content:center; color:var(--teal-dark);
+  }
+  .specialty-chip span{ font-size:11px; color:var(--text-2); text-align:center; }
+
+  .doctor-card{
+    background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:14px;
+    display:flex; gap:12px; align-items:flex-start; cursor:pointer; margin-bottom:10px;
+  }
+  .doctor-card:hover{ border-color:var(--teal); }
+  .doctor-card .meta{ flex:1; }
+  .doctor-card .meta b{ font-size:14px; }
+  .doctor-card .meta .spec{ font-size:12px; color:var(--text-2); display:block; margin:2px 0 6px; }
+  .stars{ display:flex; align-items:center; gap:4px; font-size:12px; color:var(--text-2); }
+  .stars svg{ width:13px; height:13px; fill:var(--amber); stroke:none; }
+  .doctor-foot{ display:flex; justify-content:space-between; align-items:center; margin-top:8px; }
+  .fee-tag{ font-size:13px; font-weight:600; }
+  .view-link{ font-size:13px; font-weight:600; color:var(--coral); }
+  .h-scroll{ display:flex; gap:12px; overflow-x:auto; padding-bottom:4px; }
+  .h-scroll .doctor-card{ width:200px; flex:0 0 auto; flex-direction:column; }
+
+  .bottom-nav{
+    flex:0 0 auto; display:flex; border-top:1px solid var(--border); padding:10px 0 16px; background:#fff;
+  }
+  .nav-item{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; cursor:pointer;
+    color:var(--text-2); font-size:11px; background:none; border:none; font-family:inherit;
+  }
+  .nav-item.active{ color:var(--teal-dark); }
+  .nav-item.active svg{ stroke:var(--teal-dark); }
+
+  /* ---------- Search & filter ---------- */
+  .search-field{
+    margin:0 20px 12px; background:var(--bg); border:1px solid var(--border); border-radius:12px;
+    padding:10px 14px; display:flex; align-items:center; gap:8px;
+  }
+  .search-field input{ border:none; background:none; font-size:14px; flex:1; font-family:inherit; }
+  .search-field input:focus{ outline:none; }
+  .chip-row{ display:flex; gap:8px; overflow-x:auto; padding:0 20px 14px; }
+  .filter-chip{
+    flex:0 0 auto; padding:7px 13px; border-radius:18px; border:1px solid var(--border);
+    font-size:12.5px; color:var(--text-2); background:#fff; cursor:pointer; white-space:nowrap;
+  }
+  .filter-chip.selected{ background:var(--teal); border-color:var(--teal); color:#fff; }
+
+  .empty-state{ flex:1; display:none; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:0 40px; text-align:center; }
+  .empty-circle{
+    width:64px; height:64px; border-radius:50%; background:var(--light-teal); color:var(--teal-dark);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .empty-state p{ font-size:13px; color:var(--text-2); }
+
+  /* ---------- Doctor profile ---------- */
+  .profile-banner{
+    height:170px; background:linear-gradient(180deg, var(--teal) 0%, var(--teal-dark) 100%);
+    display:flex; align-items:flex-end; padding:18px 20px; position:relative; flex:0 0 auto;
+  }
+  .profile-banner .avatar{ width:64px; height:64px; font-size:20px; background:#fff; color:var(--teal-dark); margin-right:14px; }
+  .profile-banner .who b{ color:#fff; font-size:17px; display:block; }
+  .profile-banner .who span{ color:rgba(255,255,255,.85); font-size:13px; }
+  .verified-badge{
+    display:inline-flex; align-items:center; gap:4px; background:rgba(255,255,255,.18); color:#fff;
+    font-size:11px; padding:3px 8px; border-radius:10px; margin-top:6px;
+  }
+  .profile-banner .topbar-overlay{ position:absolute; top:10px; left:14px; right:14px; display:flex; justify-content:space-between; }
+  .profile-banner .icon-btn{ background:rgba(255,255,255,.18); color:#fff; }
+  .stats-row{ display:flex; padding:16px 20px 4px; gap:10px; }
+  .stat-box{ flex:1; background:var(--bg); border-radius:12px; padding:10px; text-align:center; }
+  .stat-box b{ font-size:14px; display:block; }
+  .stat-box span{ font-size:10.5px; color:var(--text-2); }
+  .about-text{ padding:14px 20px; font-size:13px; color:var(--text-2); line-height:1.55; }
+  .date-strip{ display:flex; gap:8px; overflow-x:auto; padding:0 20px 12px; }
+  .date-chip{
+    flex:0 0 auto; width:48px; padding:8px 0; border-radius:12px; border:1px solid var(--border);
+    text-align:center; cursor:pointer; font-size:12px; color:var(--text-2);
+  }
+  .date-chip b{ display:block; font-size:14px; color:var(--text); }
+  .date-chip.selected{ background:var(--teal); border-color:var(--teal); color:#fff; }
+  .date-chip.selected b{ color:#fff; }
+  .slot-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; padding:0 20px 18px; }
+  .time-chip{
+    padding:10px 0; text-align:center; border-radius:10px; border:1px solid var(--teal); color:var(--teal-dark);
+    font-size:13px; cursor:pointer; background:#fff;
+  }
+  .time-chip.selected{ background:var(--teal); color:#fff; }
+  .time-chip.unavailable{ border-color:var(--border); color:#C2C5CB; cursor:not-allowed; background:#FAFAFA; }
+  .sticky-cta{ flex:0 0 auto; padding:14px 20px 18px; border-top:1px solid var(--border); background:#fff; }
+
+  /* ---------- Booking ---------- */
+  .mini-doc-card{
+    margin:0 20px 16px; background:var(--light-teal); border-radius:14px; padding:12px; display:flex; gap:10px; align-items:center;
+  }
+  .mini-doc-card .meta b{ font-size:13.5px; display:block; }
+  .mini-doc-card .meta span{ font-size:12px; color:var(--text-2); }
+  .field-label{ font-size:13px; font-weight:600; padding:0 20px; margin-bottom:8px; display:block; }
+  .toggle-row{ display:flex; gap:10px; padding:0 20px 16px; }
+  .type-toggle{
+    flex:1; text-align:center; padding:10px; border-radius:10px; border:1px solid var(--border);
+    font-size:13px; color:var(--text-2); cursor:pointer;
+  }
+  .type-toggle.selected{ background:var(--teal); border-color:var(--teal); color:#fff; }
+  .form-stack{ padding:0 20px; display:flex; flex-direction:column; gap:12px; margin-bottom:16px; }
+  .fee-line{ display:flex; justify-content:space-between; padding:0 20px 16px; font-size:14px; }
+  .fee-line span{ color:var(--text-2); }
+  .fee-line b{ font-size:16px; }
+
+  /* ---------- Confirmation ---------- */
+  .confirm-wrap{ flex:1; display:flex; flex-direction:column; align-items:center; padding:50px 26px 0; gap:14px; }
+  .check-circle{
+    width:74px; height:74px; border-radius:50%; background:#E4F6EA; color:var(--green);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .confirm-wrap h2{ font-size:19px; font-weight:600; }
+  .summary-card{
+    width:100%; background:var(--bg); border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:8px; font-size:13.5px;
+  }
+  .summary-card .row{ display:flex; justify-content:space-between; color:var(--text-2); }
+  .summary-card .row b{ color:var(--text); font-weight:600; }
+  .confirm-actions{ width:100%; display:flex; flex-direction:column; gap:10px; margin-top:auto; padding-bottom:24px; }
+
+  /* ---------- Video call ---------- */
+  .call-screen{ background:#10131A; height:100%; display:flex; flex-direction:column; color:#fff; position:relative; }
+  .call-top{ display:flex; justify-content:center; padding:18px 0 0; font-size:13px; color:#C7CBD4; }
+  .call-main{ flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+  .call-avatar{
+    width:96px; height:96px; border-radius:50%; background:#232838; display:flex; align-items:center;
+    justify-content:center; font-size:30px; font-weight:600; color:#9DB; color:#E5E7EB;
+  }
+  .call-main b{ font-size:16px; font-weight:600; }
+  .call-main span{ font-size:12.5px; color:#9CA3AF; }
+  .self-view{ position:absolute; bottom:120px; right:18px; width:78px; height:108px; background:#232838; border-radius:12px; border:1.5px solid #3A3F4D; }
+  .call-controls{ display:flex; justify-content:center; gap:16px; padding:0 0 38px; }
+  .call-btn{
+    width:50px; height:50px; border-radius:50%; background:#2A2F3D; display:flex; align-items:center;
+    justify-content:center; border:none; color:#fff; cursor:pointer;
+  }
+  .call-btn.end{ background:var(--red); }
+</style>
+</head>
+<body>
+
+<div class="stage-label">
+  <h1>CuraLink — interactive prototype</h1>
+  <p>Mirrors the flow map from the design report. Back-arrows are added on top of it so it's actually usable end to end.</p>
+  <button class="restart-btn" onclick="restartProto()">Restart from splash</button>
+</div>
+
+<div class="phone">
+  <div class="phone-screen">
+    <div class="home-indicator"></div>
+
+    <!-- SPLASH & LOGIN -->
+    <div class="screen active" id="screen-splash">
+      <div class="splash-top">
+        <div class="logo">CuraLink</div>
+        <div class="tagline">Healthcare, simplified</div>
+      </div>
+      <div class="splash-card">
+        <div class="field">
+          <label>Email or phone</label>
+          <input type="text" placeholder="you@example.com">
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input type="password" placeholder="••••••••">
+        </div>
+        <button class="btn-primary" onclick="showScreen('screen-home')">Log in</button>
+        <div class="link-row">New here? <b>Create account</b></div>
+        <div class="divider-row">or continue with</div>
+        <div class="social-row">
+          <div class="social-circle">G</div>
+          <div class="social-circle"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HOME DASHBOARD -->
+    <div class="screen" id="screen-home">
+      <div class="topbar" style="justify-content:space-between;">
+        <div></div>
+        <button class="icon-btn" aria-label="Notifications">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 4a5 5 0 0 0-5 5v3.2L5 16h14l-2-3.8V9a5 5 0 0 0-5-5z"/><path d="M9.5 19a2.5 2.5 0 0 0 5 0"/></svg>
+        </button>
+      </div>
+      <div class="scroll">
+        <div class="greeting">
+          <div class="hi">Hi, Bhavadharini</div>
+          <div class="sub">How are you feeling today?</div>
+        </div>
+        <div class="search-bar" onclick="showScreen('screen-search')">
+          <svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px;"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
+          Search doctors, specialties
+        </div>
+        <div class="section">
+          <h3>Upcoming appointment</h3>
+          <div class="appt-card">
+            <div class="appt-row">
+              <div class="avatar">AR</div>
+              <div class="appt-info">
+                <b>Dr. Ananya Rao</b>
+                <span>Cardiologist · Today, 4:30 PM</span>
+              </div>
+            </div>
+            <div class="appt-actions">
+              <button class="btn-secondary">Reschedule</button>
+              <button class="btn-primary">Join call</button>
+            </div>
+          </div>
+        </div>
+        <div class="section">
+          <h3>Browse by specialty</h3>
+          <div class="specialty-row">
+            <div class="specialty-chip"><div class="specialty-circle"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;"><path d="M3 12h4l2 5 4-10 2 5h6"/></svg></div><span>Cardiology</span></div>
+            <div class="specialty-chip"><div class="specialty-circle"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></div><span>Derma</span></div>
+            <div class="specialty-chip"><div class="specialty-circle"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;"><circle cx="12" cy="9" r="3"/><path d="M6 19c0-3 3-5 6-5s6 2 6 5"/></svg></div><span>Pediatrics</span></div>
+            <div class="specialty-chip"><div class="specialty-circle"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px;"><path d="M6 4v6a6 6 0 0 0 12 0V4"/><path d="M12 16v4"/></svg></div><span>General</span></div>
+          </div>
+        </div>
+        <div class="section">
+          <h3>Top doctors near you</h3>
+          <div class="h-scroll">
+            <div class="doctor-card" onclick="selectDoctor('Dr. Ananya Rao','Cardiologist')">
+              <div class="avatar">AR</div>
+              <div class="meta">
+                <b>Dr. Ananya Rao</b>
+                <span class="spec">Cardiologist</span>
+                <div class="stars"><svg viewBox="0 0 20 20"><path d="M10 1l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14l-5.2 3 1-5.8L1.6 7.1l5.8-.8z"/></svg> 4.8 (320)</div>
+              </div>
+            </div>
+            <div class="doctor-card" onclick="selectDoctor('Dr. Karthik Iyer','Dermatologist')">
+              <div class="avatar">KI</div>
+              <div class="meta">
+                <b>Dr. Karthik Iyer</b>
+                <span class="spec">Dermatologist</span>
+                <div class="stars"><svg viewBox="0 0 20 20"><path d="M10 1l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14l-5.2 3 1-5.8L1.6 7.1l5.8-.8z"/></svg> 4.6 (210)</div>
+              </div>
+            </div>
+            <div class="doctor-card" onclick="selectDoctor('Dr. Meera Nair','Pediatrician')">
+              <div class="avatar">MN</div>
+              <div class="meta">
+                <b>Dr. Meera Nair</b>
+                <span class="spec">Pediatrician</span>
+                <div class="stars"><svg viewBox="0 0 20 20"><path d="M10 1l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14l-5.2 3 1-5.8L1.6 7.1l5.8-.8z"/></svg> 4.9 (412)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="bottom-nav">
+        <button class="nav-item active"><svg class="ic" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></svg>Home</button>
+        <button class="nav-item" onclick="showScreen('screen-search')"><svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>Search</button>
+        <button class="nav-item"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4M16 4v4M4 11h16"/></svg>Appts</button>
+        <button class="nav-item"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c0-4 3-6 7-6s7 2 7 6"/></svg>Profile</button>
+      </div>
+    </div>
+
+    <!-- SEARCH & FILTER -->
+    <div class="screen" id="screen-search">
+      <div class="topbar">
+        <button class="icon-btn ghost" onclick="showScreen('screen-home')" aria-label="Back">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <h2>Find a doctor</h2>
+      </div>
+      <div class="search-field">
+        <svg class="ic" viewBox="0 0 24 24" style="width:16px;height:16px;color:#9CA3AF;"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
+        <input type="text" value="Cardiologist" />
+      </div>
+      <div class="chip-row">
+        <div class="filter-chip selected" onclick="toggleFilterChip(this)">Specialty</div>
+        <div class="filter-chip" onclick="toggleFilterChip(this)">Available today</div>
+        <div class="filter-chip" onclick="toggleFilterChip(this)">Rating 4+</div>
+        <div class="filter-chip" data-rare="true" onclick="toggleFilterChip(this)">Pediatric neurosurgery</div>
+      </div>
+      <div class="scroll" id="search-results" style="display:flex; flex-direction:column; padding:0 20px;">
+        <div class="doctor-card" onclick="selectDoctor('Dr. Ananya Rao','Cardiologist')" style="flex-direction:column;">
+          <div style="display:flex; gap:12px; width:100%;">
+            <div class="avatar">AR</div>
+            <div class="meta">
+              <b>Dr. Ananya Rao</b>
+              <span class="spec">Cardiologist · 12 yrs exp</span>
+              <div class="stars"><svg viewBox="0 0 20 20"><path d="M10 1l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14l-5.2 3 1-5.8L1.6 7.1l5.8-.8z"/></svg> 4.8 (320 reviews)</div>
+            </div>
+          </div>
+          <div class="doctor-foot" style="width:100%;">
+            <span class="fee-tag">₹499</span>
+            <span class="view-link">View profile</span>
+          </div>
+        </div>
+        <div class="doctor-card" onclick="selectDoctor('Dr. Sanjay Gupta','Cardiologist')" style="flex-direction:column;">
+          <div style="display:flex; gap:12px; width:100%;">
+            <div class="avatar">SG</div>
+            <div class="meta">
+              <b>Dr. Sanjay Gupta</b>
+              <span class="spec">Cardiologist · 9 yrs exp</span>
+              <div class="stars"><svg viewBox="0 0 20 20"><path d="M10 1l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14l-5.2 3 1-5.8L1.6 7.1l5.8-.8z"/></svg> 4.5 (178 reviews)</div>
+            </div>
+          </div>
+          <div class="doctor-foot" style="width:100%;">
+            <span class="fee-tag">₹399</span>
+            <span class="view-link">View profile</span>
+          </div>
+        </div>
+      </div>
+      <div class="empty-state" id="search-empty">
+        <div class="empty-circle">
+          <svg class="ic" viewBox="0 0 24 24" style="width:28px;height:28px;"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
+        </div>
+        <b>No doctors match these filters</b>
+        <p>Try widening your search — a different specialty or availability window usually finds a match.</p>
+        <button class="btn-secondary" onclick="resetFilters()">Reset filters</button>
+      </div>
+    </div>
+
+    <!-- DOCTOR PROFILE -->
+    <div class="screen" id="screen-profile">
+      <div class="scroll">
+        <div class="profile-banner">
+          <div class="topbar-overlay">
+            <button class="icon-btn" onclick="showScreen('screen-search')" aria-label="Back">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+            </button>
+            <button class="icon-btn" aria-label="Share">
+              <svg class="ic" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.6l7.6-4.2M8.2 13.4l7.6 4.2"/></svg>
+            </button>
+          </div>
+          <div class="avatar" id="profile-avatar">AR</div>
+          <div class="who">
+            <b id="profile-name">Dr. Ananya Rao</b>
+            <span id="profile-specialty">Cardiologist</span>
+            <div class="verified-badge">
+              <svg class="ic" viewBox="0 0 24 24" style="width:11px;height:11px;stroke:#fff;"><path d="M5 13l4 4L19 7"/></svg>
+              Verified
+            </div>
+          </div>
+        </div>
+        <div class="stats-row">
+          <div class="stat-box"><b>12 yrs</b><span>Experience</span></div>
+          <div class="stat-box"><b>8.4k</b><span>Patients</span></div>
+          <div class="stat-box"><b>~10 min</b><span>Response</span></div>
+        </div>
+        <p class="about-text">Specialises in preventive cardiology and heart-rhythm disorders. Calm, plain-language explanations — patients often note feeling genuinely heard rather than rushed.</p>
+        <span class="field-label">Choose a date</span>
+        <div class="date-strip">
+          <div class="date-chip" onclick="selectDate(this,'Wed, 19 Jun')">Wed<b>19</b></div>
+          <div class="date-chip selected" onclick="selectDate(this,'Thu, 20 Jun')">Thu<b>20</b></div>
+          <div class="date-chip" onclick="selectDate(this,'Fri, 21 Jun')">Fri<b>21</b></div>
+          <div class="date-chip" onclick="selectDate(this,'Sat, 22 Jun')">Sat<b>22</b></div>
+          <div class="date-chip" onclick="selectDate(this,'Sun, 23 Jun')">Sun<b>23</b></div>
+        </div>
+        <span class="field-label">Available slots</span>
+        <div class="slot-grid">
+          <div class="time-chip" onclick="selectTime(this,'9:00 AM')">9:00 AM</div>
+          <div class="time-chip unavailable">9:30 AM</div>
+          <div class="time-chip" onclick="selectTime(this,'10:00 AM')">10:00 AM</div>
+          <div class="time-chip unavailable">10:30 AM</div>
+          <div class="time-chip selected" onclick="selectTime(this,'11:00 AM')">11:00 AM</div>
+          <div class="time-chip" onclick="selectTime(this,'2:00 PM')">2:00 PM</div>
+        </div>
+      </div>
+      <div class="sticky-cta">
+        <button class="btn-primary" style="width:100%;" onclick="showScreen('screen-booking')">Book appointment</button>
+      </div>
+    </div>
+
+    <!-- BOOK APPOINTMENT -->
+    <div class="screen" id="screen-booking">
+      <div class="topbar">
+        <button class="icon-btn ghost" onclick="showScreen('screen-profile')" aria-label="Back">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
+        <h2>Book appointment</h2>
+      </div>
+      <div class="scroll">
+        <div class="mini-doc-card">
+          <div class="avatar">AR</div>
+          <div class="meta"><b id="booking-doc-name">Dr. Ananya Rao</b><span id="booking-doc-spec">Cardiologist · Thu 20 Jun, 11:00 AM</span></div>
+        </div>
+        <span class="field-label">Consultation type</span>
+        <div class="toggle-row">
+          <div class="type-toggle selected" onclick="selectType(this,'Video call')">Video call</div>
+          <div class="type-toggle" onclick="selectType(this,'In-clinic')">In-clinic</div>
+        </div>
+        <span class="field-label">Patient details</span>
+        <div class="form-stack">
+          <div class="field"><label>Full name</label><input type="text" placeholder="Patient's full name"></div>
+          <div class="field"><label>Age</label><input type="text" placeholder="e.g. 34"></div>
+          <div class="field"><label>Reason for visit</label><textarea rows="3" placeholder="Briefly describe the concern"></textarea></div>
+        </div>
+        <div class="fee-line"><span>Consultation fee</span><b>₹499</b></div>
+      </div>
+      <div class="sticky-cta">
+        <button class="btn-coral" style="width:100%;" onclick="confirmBooking()">Confirm &amp; pay</button>
+      </div>
+    </div>
+
+    <!-- BOOKING CONFIRMATION -->
+    <div class="screen" id="screen-confirm">
+      <div class="confirm-wrap">
+        <div class="check-circle">
+          <svg class="ic" viewBox="0 0 24 24" style="width:32px;height:32px;"><path d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h2>Booking confirmed</h2>
+        <div class="summary-card">
+          <div class="row"><span>Doctor</span><b id="confirm-doctor">Dr. Ananya Rao — Cardiologist</b></div>
+          <div class="row"><span>When</span><b id="confirm-datetime">Thu, 20 Jun, 11:00 AM</b></div>
+          <div class="row"><span>Type</span><b id="confirm-type">Video call</b></div>
+        </div>
+        <div class="confirm-actions">
+          <button class="btn-primary" onclick="showScreen('screen-call')">Join call</button>
+          <button class="btn-secondary" onclick="showScreen('screen-home')">Go to home</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIDEO CONSULTATION -->
+    <div class="screen" id="screen-call">
+      <div class="call-screen">
+        <div class="call-top" id="call-timer">00:00</div>
+        <div class="call-main">
+          <div class="call-avatar" id="call-avatar">AR</div>
+          <b id="call-name">Dr. Ananya Rao</b>
+          <span>Video consultation in progress</span>
+        </div>
+        <div class="self-view"></div>
+        <div class="call-controls">
+          <button class="call-btn" aria-label="Mute"><svg class="ic" viewBox="0 0 24 24" style="stroke:#fff;"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
+          <button class="call-btn" aria-label="Camera"><svg class="ic" viewBox="0 0 24 24" style="stroke:#fff;"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg></button>
+          <button class="call-btn" aria-label="Chat"><svg class="ic" viewBox="0 0 24 24" style="stroke:#fff;"><path d="M4 5h16v11H8l-4 4V5z"/></svg></button>
+          <button class="call-btn end" aria-label="End call" onclick="showScreen('screen-home')"><svg class="ic" viewBox="0 0 24 24" style="stroke:#fff;"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  let state = { doctor:{name:'Dr. Ananya Rao', specialty:'Cardiologist'}, date:'Thu, 20 Jun', time:'11:00 AM', type:'Video call' };
+  let timerInterval = null, callSeconds = 0;
+
+  function initials(name){
+    const parts = name.replace('Dr. ','').split(' ');
+    return (parts[0][0] + (parts[1] ? parts[1][0] : '')).toUpperCase();
+  }
+
+  function showScreen(id){
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    if(id === 'screen-call'){ startCallTimer(); } else { stopCallTimer(); }
+  }
+
+  function selectDoctor(name, specialty){
+    state.doctor = { name, specialty };
+    document.getElementById('profile-name').textContent = name;
+    document.getElementById('profile-specialty').textContent = specialty;
+    document.getElementById('profile-avatar').textContent = initials(name);
+    showScreen('screen-profile');
+  }
+
+  function selectDate(el, label){
+    el.parentElement.querySelectorAll('.date-chip').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    state.date = label;
+  }
+
+  function selectTime(el, label){
+    if(el.classList.contains('unavailable')) return;
+    el.parentElement.querySelectorAll('.time-chip').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    state.time = label;
+  }
+
+  function selectType(el, label){
+    el.parentElement.querySelectorAll('.type-toggle').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    state.type = label;
+  }
+
+  function toggleFilterChip(el){
+    const isRare = el.dataset.rare === 'true';
+    if(isRare){
+      el.classList.toggle('selected');
+      showEmptyState(el.classList.contains('selected'));
+    } else {
+      el.classList.toggle('selected');
+    }
+  }
+
+  function showEmptyState(show){
+    document.getElementById('search-results').style.display = show ? 'none' : 'flex';
+    document.getElementById('search-empty').style.display = show ? 'flex' : 'none';
+  }
+
+  function resetFilters(){
+    document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('selected'));
+    document.querySelector('.filter-chip').classList.add('selected');
+    showEmptyState(false);
+  }
+
+  function confirmBooking(){
+    document.getElementById('booking-doc-name').textContent = state.doctor.name;
+    document.getElementById('confirm-doctor').textContent = state.doctor.name + ' — ' + state.doctor.specialty;
+    document.getElementById('confirm-datetime').textContent = state.date + ', ' + state.time;
+    document.getElementById('confirm-type').textContent = state.type;
+    document.getElementById('call-name').textContent = state.doctor.name;
+    document.getElementById('call-avatar').textContent = initials(state.doctor.name);
+    showScreen('screen-confirm');
+  }
+
+  function startCallTimer(){
+    callSeconds = 0;
+    updateTimer();
+    timerInterval = setInterval(() => { callSeconds++; updateTimer(); }, 1000);
+  }
+  function stopCallTimer(){ if(timerInterval) clearInterval(timerInterval); }
+  function updateTimer(){
+    const m = String(Math.floor(callSeconds/60)).padStart(2,'0');
+    const s = String(callSeconds%60).padStart(2,'0');
+    const el = document.getElementById('call-timer');
+    if(el) el.textContent = m + ':' + s;
+  }
+
+  function restartProto(){
+    stopCallTimer();
+    resetFilters();
+    showScreen('screen-splash');
+  }
+</script>
+</body>
+</html>
